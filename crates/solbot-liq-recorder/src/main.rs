@@ -132,6 +132,11 @@ fn liquidation_instruction(logs: &[serde_json::Value]) -> Option<String> {
     None
 }
 
+/// True for the default (all zero bytes) signature the RPC uses for simulated transactions.
+fn is_simulated_sig(sig: &str) -> bool {
+    !sig.is_empty() && sig.chars().all(|c| c == '1')
+}
+
 fn short_err(v: &serde_json::Value) -> String {
     if v.is_null() {
         return String::new();
@@ -216,11 +221,17 @@ async fn run_session(
                 let value = &res["value"];
                 let Some(sig) = value["signature"].as_str() else { continue };
 
-                let key = format!("{label}:{sig}");
-                if !seen.insert(key.clone()) { continue; }
-                seen_order.push_back(key);
-                if seen_order.len() > DEDUP_CAP {
-                    if let Some(old) = seen_order.pop_front() { seen.remove(&old); }
+                // Simulated transactions are streamed with the all-zero signature (base58 "1111...").
+                // They are bots probing accounts, not real on-chain attempts: never dedup them, never mix
+                // them into the real success/failure counters, and tag them with ok=2.
+                let simulated = is_simulated_sig(sig);
+                if !simulated {
+                    let key = format!("{label}:{sig}");
+                    if !seen.insert(key.clone()) { continue; }
+                    seen_order.push_back(key);
+                    if seen_order.len() > DEDUP_CAP {
+                        if let Some(old) = seen_order.pop_front() { seen.remove(&old); }
+                    }
                 }
 
                 let failed = !value["err"].is_null();
@@ -232,6 +243,15 @@ async fn run_session(
                 if minute != *cur_minute {
                     flush_minute(out, *cur_minute, counts);
                     *cur_minute = minute;
+                }
+                if simulated {
+                    if let Some(name) = liq {
+                        out.write_event(&format!(
+                            "{},{},{},{},2,{},{}",
+                            now_ms, slot, label, sig, short_err(&value["err"]), name
+                        ));
+                    }
+                    continue;
                 }
                 let c = counts.entry(label.clone()).or_default();
                 c.total += 1;
@@ -276,6 +296,14 @@ mod tests {
         assert_eq!(p.len(), 2);
         assert_eq!(p[0].0, "klend");
         assert_eq!(p[1].0, "marginfi");
+    }
+
+    #[test]
+    fn detects_simulated_signatures() {
+        let zero = "1".repeat(64);
+        assert!(is_simulated_sig(&zero));
+        assert!(!is_simulated_sig("5VERv8NMvzbJMEkV8xnrLkEaWRtSz9CosKDYjCJjBRnbJLgp8uirBgmQpjKhoR4tjF3ZpRzrFmBV6UjKdiSZkQUW"));
+        assert!(!is_simulated_sig(""));
     }
 
     #[test]

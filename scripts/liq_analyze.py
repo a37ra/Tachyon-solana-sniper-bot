@@ -37,6 +37,7 @@ JITO_TIP_ACCOUNTS = {
 
 
 def read_events(liq_dir):
+    """ok column: 1 = confirmed success, 0 = failed on-chain, 2 = simulated (bot probing, no real tx)."""
     rows = []
     for fn in sorted(glob.glob(os.path.join(liq_dir, "events-*.csv"))):
         with open(fn, newline="", encoding="utf-8", errors="ignore") as f:
@@ -48,6 +49,7 @@ def read_events(liq_dir):
                         "program": r["program"],
                         "sig": r["signature"],
                         "ok": r["ok"] == "1",
+                        "sim": r["ok"] == "2",
                         "err": r["err"],
                         "ix": r["instruction"],
                     })
@@ -80,15 +82,24 @@ def day(ms):
 
 
 def summary(liq_dir):
-    ev = read_events(liq_dir)
+    all_ev = read_events(liq_dir)
+    sims = [r for r in all_ev if r["sim"]]
+    ev = [r for r in all_ev if not r["sim"]]
     st = read_stats(liq_dir)
-    if not ev and not st:
+    if not all_ev and not st:
         print("no data yet")
         return
     span_h = 0.0
     if st:
         span_h = (max(r["min_ms"] for r in st) - min(r["min_ms"] for r in st)) / 3.6e6
-    print(f"recorded span: {span_h:.1f} h | liquidation events: {len(ev)}")
+    print(f"recorded span: {span_h:.1f} h | real liquidation txs: {len(ev)} | simulated probes: {len(sims)}")
+    if sims:
+        sim_errs = Counter(r["err"] or "OK(would succeed)" for r in sims)
+        print("  simulated liquidation probes (other bots checking accounts), by result:")
+        for e, n in sim_errs.most_common(5):
+            print(f"    {n:5d}  {e}")
+        would_win = sum(1 for r in sims if not r["err"])
+        print(f"  probes that would have succeeded: {would_win}")
 
     by_prog = defaultdict(lambda: Counter())
     for r in ev:
@@ -134,7 +145,7 @@ def rpc(url, method, params):
 
 
 def enrich(liq_dir, rpc_url, max_txs):
-    ev = [r for r in read_events(liq_dir) if r["ok"]]
+    ev = [r for r in read_events(liq_dir) if r["ok"] and not r["sim"]]
     out_path = os.path.join(liq_dir, "enriched.csv")
     done = set()
     if os.path.exists(out_path):
