@@ -70,6 +70,7 @@ The workspace splits responsibilities across 6 crates:
 | `solbot-notify` | Internal broadcast event bus for lifecycle and risk alerts. |
 | `solbot-telegram` | Per-instance Telegram bot (`/status`, `/positions`, `/pnl`, `/kill_switch`, `/resume`) + SMTP fallback. |
 | `solbot-cli` | Operator / diagnostic CLI utilities. |
+| `solbot-liq-recorder` | Read-only recorder of lending-protocol liquidations (Kamino Lend, marginfi). Phase 1 of the liquidation-bot research, see below. |
 
 ```mermaid
 flowchart LR
@@ -172,6 +173,29 @@ Key environment variables grouped by subsystem:
 | **Exits & Sizing** | `SOLBOT_POSITION_SIZE_SOL`, `SOLBOT_HARD_SL_PCT`, `SOLBOT_TP1_MULT`..`TP3_MULT`, `SOLBOT_TRAILING_ACTIVATION_PCT`, `SOLBOT_TRAILING_DISTANCE_PCT`, `SOLBOT_MOMENTUM_TIMEOUT_SECS`, `SOLBOT_MAX_HOLD_SECS` | Standard 30-SOL curves also enforce an automatic `~77.7 SOL` ceiling exit before migration freeze. |
 | **Safety & Ops** | `SOLBOT_PAPER_TRADING`, `SOLBOT_PUBLIC_RPC`, `SOLBOT_SKIP_SIMULATE_SELL`, `SOLBOT_KILL_SWITCH_PATH`, `DATABASE_URL`, `METRICS_PORT`, `SOLBOT_BOT_LABEL` | Live mode refuses to boot if `SOLBOT_PUBLIC_RPC=true` or `SOLBOT_SKIP_SIMULATE_SELL=true`. |
 | **Telegram** | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `SMTP_*` | Interactive commands + real-time trade lifecycle alerts. |
+
+---
+
+## Direction: Liquidation Research
+
+The Pump.fun bonding curve experiment ended with a thin paper edge (see [STRATEGY_JOURNAL.md](./STRATEGY_JOURNAL.md)): the curve takes about 4% round trip in fees and impact, and ticket size cannot scale. The next target for this engine is lending-protocol liquidations on Solana, which reuses the signer, the actor/state machine, the recorder-first workflow and the transaction pipeline.
+
+Same rule as before: **record first, build later.** Phase 1 is `solbot-liq-recorder`, a read-only free-websocket recorder that answers three questions before any execution code is written:
+
+1. How many liquidations happen per day on each protocol?
+2. How many attempts fail (a proxy for competition)?
+3. Who wins them, and with what profit?
+
+```bash
+cargo build --release --bin solbot-liq-recorder
+./target/release/solbot-liq-recorder              # writes logs/liq/events-*.csv and stats-*.csv
+
+python3 scripts/liq_analyze.py summary logs/liq     # counts, failure reasons, contested wins
+python3 scripts/liq_analyze.py enrich logs/liq "$SOLBOT_RPC_URL" 300
+python3 scripts/liq_analyze.py winners logs/liq     # share of wins, payer SOL delta, Jito tip usage
+```
+
+On a VM, `scripts/deploy_liq_recorder.sh` builds the binary and installs `deploy/solbot-liq-recorder.service`. If a week of data shows few, small or always-contested liquidations, the idea is dropped without spending anything.
 
 ---
 

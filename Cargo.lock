@@ -5426,6 +5426,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "solbot-liq-recorder"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "chrono",
+ "dotenvy",
+ "futures-util",
+ "serde_json",
+ "tokio",
+ "tokio-tungstenite 0.21.0",
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
 name = "solbot-notify"
 version = "0.1.0"
 dependencies = [

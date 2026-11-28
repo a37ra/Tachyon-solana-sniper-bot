@@ -1,0 +1,19 @@
+[package]
+name = "solbot-liq-recorder"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "solbot-liq-recorder"
+path = "src/main.rs"
+
+[dependencies]
+tokio = { workspace = true }
+serde_json = { workspace = true }
+anyhow = { workspace = true }
+chrono = { workspace = true }
+futures-util = "0.3"
+tokio-tungstenite = { version = "0.21", features = ["native-tls"] }
+dotenvy = "0.15"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }

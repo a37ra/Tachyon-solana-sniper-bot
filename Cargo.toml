@@ -5,7 +5,8 @@ members = [
     "crates/solbot-signer",
     "crates/solbot-notify",
     "crates/solbot-telegram",
-    "crates/solbot-cli"
+    "crates/solbot-cli",
+    "crates/solbot-liq-recorder"
 ]
 resolver = "2"
 

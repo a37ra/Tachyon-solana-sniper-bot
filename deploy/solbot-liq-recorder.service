@@ -1,0 +1,20 @@
+[Unit]
+Description=Tachyon liquidation recorder (read-only research, phase 1)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=azureuser
+WorkingDirectory=/home/azureuser/solanabot-liq
+Environment=RUST_LOG=info
+Environment=LIQ_OUT_DIR=/home/azureuser/solanabot-liq/logs/liq
+Environment=LIQ_WS_URL=wss://api.mainnet-beta.solana.com
+ExecStart=/home/azureuser/solanabot/target/release/solbot-liq-recorder
+Restart=always
+RestartSec=3
+StandardOutput=append:/home/azureuser/solanabot-liq/logs/recorder.log
+StandardError=append:/home/azureuser/solanabot-liq/logs/recorder.log
+
+[Install]
+WantedBy=multi-user.target
