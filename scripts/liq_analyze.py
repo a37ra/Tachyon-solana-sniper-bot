@@ -162,7 +162,7 @@ def enrich(liq_dir, rpc_url, max_txs):
         for i, r in enumerate(todo, 1):
             try:
                 res = rpc(rpc_url, "getTransaction",
-                          [r["sig"], {"encoding": "json", "maxSupportedTransactionVersion": 0,
+                          [r["sig"], {"encoding": "json", "maxSupportedTransactionVersion": 1,
                                       "commitment": "confirmed"}])
                 tx = res.get("result")
                 if not tx:
